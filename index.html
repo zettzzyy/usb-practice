@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Crack</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark;background:#000}
+body{margin:0;background:#000;color:#fff;font:16px system-ui,sans-serif}
+.window{height:calc(100svh - 12px);margin:6px;display:grid;grid-template-rows:auto auto minmax(0,1fr);background:#000;border:2px solid #79a4c4;border-radius:5px;overflow:hidden}
+.window:fullscreen{height:100%;margin:0}
+.titlebar{display:flex;align-items:center;justify-content:space-between;gap:.45rem;min-height:33px;padding:.15rem .35rem;background:linear-gradient(#68a3cb,#3d729b);border-bottom:1px solid #8bb3cf;color:#fff;font:600 .9rem Tahoma,system-ui,sans-serif}
+.title{display:flex;align-items:center;gap:.35rem;white-space:nowrap}
+.app-icon{display:grid;place-items:center;width:15px;height:15px;background:#232427;color:#f49a53;border-radius:2px;font-size:.68rem}
+.tools{display:flex;align-items:center;gap:.25rem}
+button{font:inherit;color:#fff;cursor:pointer}
+.titlebar button{min-height:27px;border:1px solid #91b6d1;border-radius:3px;background:#356087;padding:.14rem .44rem;font-size:.78rem;white-space:nowrap}
+h1{margin:.5rem .5rem .25rem;text-align:center;color:#f5f5f5;font-size:clamp(1.05rem,2.5vw,1.75rem);font-weight:600;letter-spacing:.015em}
+.board{min-height:0;min-width:0;position:relative;background:#000;touch-action:manipulation;user-select:none;cursor:pointer}
+.board svg{display:block;width:100%;height:100%}
+.bar rect{fill:#fff;stroke:none}.bar.active rect{stroke:#f2e04d;stroke-width:2.5}.bar.active rect:first-child{fill:#fffef8}
+.cover{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:1rem;background:#0007}
+.cover[hidden]{display:none}.cover>div{background:#0b0b0b;border:1px solid #4d4d4d;border-radius:5px;padding:.85rem 1.15rem;max-width:28rem}
+.cover h2{margin:0;font-size:clamp(1.05rem,3.25vw,1.85rem)}.cover p{margin:.3rem auto .65rem;color:#e2e2e2;font-size:clamp(.8rem,2vw,1rem)}
+.cover button{background:#eed451;color:#190d24;border:0;border-radius:4px;font-weight:750;min-height:40px;padding:.35rem .8rem}
+.board:focus-visible,button:focus-visible{outline:2px solid #eed451;outline-offset:-2px}
+.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+</style>
+<main class="window" id="window">
+<header class="titlebar"><span class="title"><span class="app-icon" aria-hidden="true">D</span>Data Crack</span><div class="tools"><button id="reset" type="button" title="Restart (R)">Restart</button><button id="fullscreen" type="button" aria-pressed="false">Full screen</button></div></header>
+<h1>data crack practice by zetzzy</h1>
+<section class="board" id="board" tabindex="0" aria-label="Data Crack timing board">
+<svg aria-hidden="true" viewBox="184 155 912 514" xmlns="http://www.w3.org/2000/svg">
+<defs><clipPath id="play"><rect x="362" y="161" width="556" height="502"/></clipPath></defs>
+<rect x="360" y="159" width="560" height="506" fill="none" stroke="#ed0907" stroke-width="3.5"/>
+<rect x="361" y="401.5" width="558" height="22.5" fill="#f20604"/>
+<g id="bars" clip-path="url(#play)"></g>
+</svg>
+<div class="cover" id="cover"><div><h2 id="result">Ready to practice?</h2><p id="hint">Click when the highlighted gap crosses the red line.</p><button id="run">Start run</button></div></div>
+</section>
+<div id="live" class="sr" role="status"></div>
+</main>
+<script>
+'use strict';
+const svg='http://www.w3.org/2000/svg', $=id=>document.getElementById(id);
+function shape(tag,attr,parent){const s=document.createElementNS(svg,tag);Object.entries(attr).forEach(([k,v])=>s.setAttribute(k,v));parent.append(s);return s;}
+const board=$('board'), cover=$('cover'), run=$('run'), live=$('live');
+const half=[713,572,483,416,367,328,298], center=412, amplitude=124, tolerance=18;
+function heightAt(ms, lane){return amplitude*Math.cos(Math.PI*ms/half[lane]);}
+function accepted(y){return Math.abs(y)<=tolerance;}
+const bars=half.map((_,i)=>{const g=shape('g',{class:'bar'},$('bars')),x=434+i*64;shape('rect',{x,y:-111,width:28,height:98},g);shape('rect',{x,y:13,width:28,height:98},g);return g;});
+let epoch=[], paused=[], last=[], raf=0, lane=0, running=false;
+function paint(ms){bars.forEach((bar,i)=>{let offset=running?(i<lane?0:heightAt(ms-epoch[i],i)):last[i]||0;last[i]=offset;bar.classList.toggle('active',i===lane);bar.setAttribute('transform','translate(0 '+(center+offset)+')');});}
+function animate(ms){if(running){paint(ms);raf=requestAnimationFrame(animate);}}
+function begin(){cancelAnimationFrame(raf);const now=performance.now();epoch=half.map(()=>now);paused=[];lane=0;running=true;cover.hidden=true;board.focus({preventScroll:true});live.textContent='Run started. Column one.';paint(now);raf=requestAnimationFrame(animate);}
+function finish(won){running=false;cancelAnimationFrame(raf);cover.hidden=false;$('result').textContent=won?'Data crack complete':'Run failed';$('hint').textContent=won?'All seven columns locked.':'Missed on the first column.';run.textContent='Try again';live.textContent=$('result').textContent;run.focus({preventScroll:true});}
+function press(){if(!running)return;const now=performance.now(), y=heightAt(now-epoch[lane],lane);if(accepted(y)){paused[lane]=now-epoch[lane];lane++;paint(now);if(lane===7){finish(true);return;}live.textContent='Column '+lane+' locked.';}else{if(lane===0){paint(now);finish(false);return;}lane--;epoch[lane]=now-paused[lane];paint(now);live.textContent='Miss. Back to column '+(lane+1)+'.';}}
+run.addEventListener('click',begin);$('reset').addEventListener('click',begin);
+board.addEventListener('pointerdown',e=>{if(running&&e.isPrimary&&e.button===0){e.preventDefault();press();}});
+document.addEventListener('keydown',e=>{if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key.toLowerCase()==='r'){e.preventDefault();begin();}else if(e.code==='Space'&&!e.target.matches('a,button')){e.preventDefault();if(running)press();else begin();}});
+const fullscreen=$('fullscreen');
+fullscreen.hidden=!document.fullscreenEnabled;
+fullscreen.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('window').requestFullscreen();}catch{live.textContent='Full screen is unavailable in this browser.';}});
+document.addEventListener('fullscreenchange',()=>{const on=Boolean(document.fullscreenElement);fullscreen.textContent=on?'Exit full screen':'Full screen';fullscreen.setAttribute('aria-pressed',String(on));});
+paint(0);
+</script>
+</html>
